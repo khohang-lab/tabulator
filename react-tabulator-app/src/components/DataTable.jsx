@@ -1,35 +1,25 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TabulatorFull as Tabulator } from 'tabulator-tables';
 import 'tabulator-tables/dist/css/tabulator_midnight.css';
 
-// Sample data for the table
-const sampleData = [
-  { id: 1, name: "John Doe", age: 25, email: "john@example.com", role: "Developer" },
-  { id: 2, name: "Jane Smith", age: 30, email: "jane@example.com", role: "Designer" },
-  { id: 3, name: "Bob Johnson", age: 35, email: "bob@example.com", role: "Manager" },
-  { id: 4, name: "Alice Brown", age: 28, email: "alice@example.com", role: "Developer" },
-  { id: 5, name: "Charlie Wilson", age: 32, email: "charlie@example.com", role: "Tester" },
-  { id: 6, name: "Diana Lee", age: 27, email: "diana@example.com", role: "Designer" },
-  { id: 7, name: "Eve Davis", age: 29, email: "eve@example.com", role: "Developer" },
-  { id: 8, name: "Frank Miller", age: 40, email: "frank@example.com", role: "Director" },
-  { id: 9, name: "Grace Taylor", age: 26, email: "grace@example.com", role: "Intern" },
-  { id: 10, name: "Henry Anderson", age: 33, email: "henry@example.com", role: "Manager" },
-];
+// API URL configuration - Replace with your actual API endpoint
+const API_URL = 'https://jsonplaceholder.typicode.com/users';
 
 // Define table columns
 const columns = [
   { title: "ID", field: "id", width: 60, headerFilter: true },
   { title: "Name", field: "name", width: 150, headerFilter: true },
-  { title: "Age", field: "age", width: 80, headerFilter: true, sorter: "number" },
   { title: "Email", field: "email", width: 200, headerFilter: true },
+  { title: "Username", field: "username", width: 120, headerFilter: true },
   { 
-    title: "Role", 
-    field: "role", 
-    width: 120, 
+    title: "Website", 
+    field: "website", 
+    width: 150, 
     headerFilter: true,
-    editor: "select",
-    editorParams: {
-      values: ["Developer", "Designer", "Manager", "Tester", "Director", "Intern"]
+    formatter: "link",
+    formatterParams: {
+      urlPrefix: "http://",
+      target: "_blank"
     }
   },
   {
@@ -37,11 +27,11 @@ const columns = [
     field: "actions",
     width: 120,
     formatter: function(cell) {
-      return `<button class="edit-btn" data-id="${cell.getData().id}">Edit</button>`;
+      return `<button class="edit-btn" data-id="${cell.getData().id}">View</button>`;
     },
     cellClick: function(e, cell) {
       const data = cell.getData();
-      alert(`Editing user: ${data.name}`);
+      alert(`Viewing user: ${data.name}\nEmail: ${data.email}`);
     }
   }
 ];
@@ -49,12 +39,47 @@ const columns = [
 function DataTable() {
   const tableRef = useRef(null);
   const tabulatorInstance = useRef(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [tableData, setTableData] = useState([]);
 
+  // Fetch data from API
   useEffect(() => {
-    // Initialize Tabulator
-    if (tableRef.current) {
+    const fetchData = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+        
+        const response = await fetch(API_URL);
+        
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        
+        const data = await response.json();
+        setTableData(data);
+      } catch (err) {
+        setError(err.message);
+        console.error('Error fetching data:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+  }, []);
+
+  // Initialize Tabulator when data is loaded
+  useEffect(() => {
+    if (tableRef.current && tableData.length > 0 && !loading) {
+      // Destroy existing instance if any
+      if (tabulatorInstance.current) {
+        tabulatorInstance.current.destroy();
+      }
+
+      // Initialize Tabulator
       tabulatorInstance.current = new Tabulator(tableRef.current, {
-        data: sampleData,
+        data: tableData,
         columns: columns,
         layout: "fitColumns",
         pagination: true,
@@ -67,6 +92,9 @@ function DataTable() {
         rowClick: function(e, row) {
           console.log("Row clicked:", row.getData());
         },
+        dataLoaded: function(data) {
+          console.log("Data loaded successfully:", data.length, "rows");
+        }
       });
     }
 
@@ -76,7 +104,7 @@ function DataTable() {
         tabulatorInstance.current.destroy();
       }
     };
-  }, []);
+  }, [tableData, loading]);
 
   // Function to add new row
   const addNewRow = () => {
@@ -84,9 +112,9 @@ function DataTable() {
       const newRow = {
         id: Date.now(),
         name: "New User",
-        age: 25,
+        username: "newuser",
         email: "newuser@example.com",
-        role: "Intern"
+        website: "newuser.com"
       };
       tabulatorInstance.current.addData([newRow]);
     }
@@ -108,11 +136,48 @@ function DataTable() {
     }
   };
 
+  // Function to refresh data from API
+  const refreshData = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const response = await fetch(API_URL);
+      
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      setTableData(data);
+      
+      if (tabulatorInstance.current) {
+        tabulatorInstance.current.replaceData(data);
+      }
+    } catch (err) {
+      setError(err.message);
+      console.error('Error refreshing data:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="data-table-container">
-      <h1>React Tabulator Data Table</h1>
+      <h1>React Tabulator Data Table (API)</h1>
+      
+      <div className="status-bar">
+        {loading && <span className="loading">⏳ Loading...</span>}
+        {error && <span className="error">❌ Error: {error}</span>}
+        {!loading && !error && tableData.length > 0 && (
+          <span className="success">✅ Loaded {tableData.length} records</span>
+        )}
+      </div>
       
       <div className="table-controls">
+        <button onClick={refreshData} className="control-btn" disabled={loading}>
+          🔄 Refresh Data
+        </button>
         <button onClick={addNewRow} className="control-btn">
           ➕ Add Row
         </button>
@@ -129,14 +194,16 @@ function DataTable() {
       <div className="info-section">
         <h3>Features:</h3>
         <ul>
+          <li>✅ Load data from API (JSONPlaceholder)</li>
           <li>✅ Sorting (click on column headers)</li>
           <li>✅ Filtering (use input fields in headers)</li>
           <li>✅ Pagination (5 rows per page)</li>
           <li>✅ Row Selection (click on a row)</li>
           <li>✅ Movable Columns (drag column headers)</li>
-          <li>✅ Editable Role Column (click on role cells)</li>
           <li>✅ Export to CSV</li>
+          <li>✅ Refresh Data button</li>
         </ul>
+        <p><strong>Note:</strong> You can change the API URL by modifying the <code>API_URL</code> constant at the top of the file.</p>
       </div>
     </div>
   );
