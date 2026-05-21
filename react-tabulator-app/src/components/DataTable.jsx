@@ -58,6 +58,11 @@ function DataTable() {
         
         const data = await response.json();
         setTableData(data);
+        
+        // Update table data if instance exists
+        if (tabulatorInstance.current) {
+          tabulatorInstance.current.replaceData(data);
+        }
       } catch (err) {
         setError(err.message);
         console.error('Error fetching data:', err);
@@ -69,17 +74,12 @@ function DataTable() {
     fetchData();
   }, []);
 
-  // Initialize Tabulator when data is loaded
+  // Initialize Tabulator once on mount
   useEffect(() => {
-    if (tableRef.current && tableData.length > 0 && !loading) {
-      // Destroy existing instance if any
-      if (tabulatorInstance.current) {
-        tabulatorInstance.current.destroy();
-      }
-
-      // Initialize Tabulator
+    if (tableRef.current) {
+      // Initialize Tabulator with empty data first
       tabulatorInstance.current = new Tabulator(tableRef.current, {
-        data: tableData,
+        data: [],
         columns: columns,
         layout: "fitColumns",
         pagination: true,
@@ -94,17 +94,26 @@ function DataTable() {
         },
         dataLoaded: function(data) {
           console.log("Data loaded successfully:", data.length, "rows");
+        },
+        dataLoading: function(data) {
+          console.log("Data loading...");
         }
       });
+
+      // Load initial data if available
+      if (tableData.length > 0) {
+        tabulatorInstance.current.replaceData(tableData);
+      }
     }
 
     // Cleanup on unmount
     return () => {
       if (tabulatorInstance.current) {
         tabulatorInstance.current.destroy();
+        tabulatorInstance.current = null;
       }
     };
-  }, [tableData, loading]);
+  }, []); // Empty dependency array - only run once on mount
 
   // Function to add new row
   const addNewRow = () => {
